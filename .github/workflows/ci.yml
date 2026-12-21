@@ -27,3 +27,9 @@ jobs:
           esp_idf_version: v5.4.2
           target: esp32s3
           path: firmware
+          command: idf.py build && idf.py merge-bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sound-alchemist-esp32s3
+          path: firmware/build/merged-binary.bin
+          if-no-files-found: error

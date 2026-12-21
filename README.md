@@ -60,9 +60,22 @@ For imports, use mono/stereo 16-bit PCM WAVs of up to 8 seconds, at 8–192 kHz.
 - USB-C cable **with data support**.
 - A PC. No soldering, microSD card, extra display, camera or battery required.
 
-The board is shipped with a different factory program. Flashing replaces it. If you want to restore the original later, download the official firmware and follow the [Waveshare flashing guide](https://docs.waveshare.com/ESP32-S3-AUDIO-Board/Firmware-Flashing-and-Erasing) (or the firmware flashing section of the board documentation). Do not erase all flash unnecessarily.
+The board is shipped with a different factory program. Flashing replaces it. If you want to restore the original later, download the official firmware and follow the [Waveshare flashing guide](https://docs.waveshare.com/ESP32-S3-AUDIO-Board/Firmware-Flashing) (or the firmware flashing section of the board documentation). Do not erase all flash unnecessarily.
 
-### Install ESP-IDF
+### Quick flash (no SDK needed for prebuilt firmware)
+
+When a successful **main** branch build publishes the firmware artifact, open [Actions](https://github.com/knervous/sound-alchemist/actions), select that build, and download the `sound-alchemist-esp32s3` artifact. Extract its `merged-binary.bin`. It includes the bootloader, partition table and app for this specific board.
+
+Using the same Python environment from step 1 (PowerShell example):
+
+```powershell
+.venv\Scripts\python.exe -m pip install "esptool>=4.8,<5"
+.venv\Scripts\python.exe -m esptool --chip esp32s3 --port COM5 write_flash 0x0 "C:\path\to\merged-binary.bin"
+```
+
+Replace the COM port and binary path. On Linux/macOS, substitute `.venv/bin/python` and your serial device. Reset the board when flashing finishes. This route replaces the factory firmware just like building from source; use the official recovery link above if needed. If the artifact isn't available, use the SDK method below.
+
+### Build from source with ESP-IDF
 
 Install **ESP-IDF 5.4.x** using the [official Espressif installation instructions](https://docs.espressif.com/projects/esp-idf/en/v5.4/esp32s3/get-started/index.html). Windows users can use the ESP-IDF Tools Installer; open the ESP-IDF command prompt after installing. Do not mix the Arduino IDE with these firmware instructions.
 

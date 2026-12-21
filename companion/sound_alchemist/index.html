@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sound Alchemist</title>
+<style>
+:root{color-scheme:dark;--bg:#14161a;--panel:#1d2127;--line:#343940;--muted:#aab1b9;--mint:#9ae6c4;--gold:#ffbf69}*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#e8e9eb;font:15px/1.6 system-ui,sans-serif}
+main{width:min(1100px,94vw);margin:38px auto}header{display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:24px}h1{font-size:clamp(28px,5vw,46px);margin:0;letter-spacing:-.05em;line-height:1.1}h2{font-size:16px;margin:0 0 14px}small,.muted{color:var(--muted)}.status{font:12px ui-monospace,monospace;color:var(--mint);max-width:320px;overflow-wrap:anywhere}
+.columns{display:grid;grid-template-columns: minmax(0,1.05fr) minmax(0,1fr);gap:18px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:18px}button,select,input{font:inherit;border:1px solid var(--line);border-radius:7px;background:#282c32;color:#e8e9eb;padding:10px 12px;min-width:0}button{cursor:pointer}button:disabled{opacity:.45;cursor:default}button:hover:not(:disabled){border-color:var(--mint)}button.primary{color:#15251c;background:var(--mint);font-weight:700;border-color:transparent}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}label{display:block;color:var(--muted);font-size:13px;margin:8px 0 3px}input[type=number]{width:120px}.wave{background:#121418;border-radius:8px;width:100%;height:160px}audio{width:100%;margin-top:8px}.filelist{display:grid;gap:5px;max-height:430px;overflow:auto}.filelist button{text-align:left;overflow-wrap:anywhere;font-size:12px;min-height:44px}.filelist button.selected{border-color:var(--mint);color:var(--mint)}.message{min-height:24px;color:var(--gold);overflow-wrap:anywhere}.readout{font:12px ui-monospace,monospace;color:var(--mint);overflow-wrap:anywhere;margin:8px 0}a{color:var(--mint)}@media(max-width:700px){.columns{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}}
+</style></head>
+<body><main><header><div><h1>Sound Alchemist</h1><small>Capture. Transform. Compose.</small></div><div class="status" id="status" role="status">Connecting…</div></header>
+<div class="columns"><div>
+<section class="panel"><h2>Capture</h2><div class="actions"><button class="primary" id="record">● Record 4 seconds</button><button id="demo">Create test sound</button><button id="import">Import WAV</button><input id="file" type="file" accept=".wav,audio/wav" hidden></div><p class="muted">Record from the board or import a mono/stereo 16-bit WAV, up to 8 seconds.</p></section>
+<section class="panel"><h2>Sample library</h2><div class="filelist" id="files"><small>No samples yet.</small></div></section>
+</div><div>
+<section class="panel"><h2>Audition</h2><div class="readout" id="selected">Select a sample</div><canvas class="wave" id="wave" width="600" height="160" aria-label="Sample waveform"></canvas><audio controls id="audio"></audio><div class="actions"><button id="preview" disabled>Play on device</button><a id="download" hidden download>Save WAV</a></div></section>
+<section class="panel"><h2>Transform</h2><label for="effect">Recipe</label><select id="effect"></select><label for="seed">Random seed</label><input id="seed" type="number" min="0" max="4294967295" value="42"><p class="muted" id="description">Choose a recipe.</p><div class="actions"><button class="primary" id="mutate" disabled>Mutate sample</button><button id="random">Random seed</button></div><p class="message" id="message" role="status"></p></section>
+</div></div></main>
+<script>
+const $=id=>document.getElementById(id),token="__SESSION_TOKEN__";let chosen="",files=[],listKey="",selectionEpoch=0;
+const descriptions={reverse:"Play the sample backwards.",tape:"Slow down and bend like a drifting tape machine.",granular:"Scatter overlapping tiny grains into new textures.",stutter:"Rearrange short bursts into glitch rhythms.",ring:"Multiply by a low oscillator for metallic sidebands.",drone:"Layer longer grains and echoes into an atmosphere.",custom:"Run your local Python processor."};
+async function json(url,options){const res=await fetch(url,options);const data=await res.json();if(!res.ok)throw Error(data.error||res.statusText);return data}
+async function post(path,body,raw=false){return json("/api/"+path,{method:"POST",headers:{"X-Alchemist-Token":token,"Content-Type":raw?"audio/wav":"application/json"},body:raw?body:JSON.stringify(body||{})})}
+function msg(text){$("message").textContent=text}
+function list(){const root=$("files");root.replaceChildren();if(!files.length){const el=document.createElement("small");el.textContent="No samples yet.";root.append(el)}for(const name of files){const b=document.createElement("button");b.textContent=name;b.classList.toggle("selected",name===chosen);b.onclick=()=>choose(name);root.append(b)}}
+async function refresh(){try{const state=await json("/api/state");$("status").textContent=state.status;
+const key=JSON.stringify(state.files);if(key!==listKey){listKey=key;files=state.files;list();if(!chosen&&files.length)await choose(files[0])}
+if(!$("effect").options.length){for(const e of state.effects){const o=document.createElement("option");o.value=e;o.textContent=e[0].toUpperCase()+e.slice(1);$("effect").append(o)}$("description").textContent=descriptions[$("effect").value]}
+}catch(e){$("status").textContent=e.message}}
+async function choose(name){chosen=name;const epoch=++selectionEpoch;list();$("selected").textContent=name;
+const url="/api/wav?name="+encodeURIComponent(name);$("audio").src=url;$("download").href=url;$("download").download=name;$("download").hidden=false;$("preview").disabled=false;$("mutate").disabled=false;
+try{const data=await json("/api/peaks?name="+encodeURIComponent(name));if(epoch!==selectionEpoch)return;const ctx=$("wave").getContext("2d"),w=600,h=160;ctx.clearRect(0,0,w,h);ctx.strokeStyle="#34413e";ctx.beginPath();ctx.moveTo(0,h/2);ctx.lineTo(w,h/2);ctx.stroke();ctx.strokeStyle="#9ae6c4";ctx.lineWidth=2;ctx.beginPath();data.peaks.forEach(([lo,hi],i)=>{const x=i*w/data.peaks.length;ctx.moveTo(x,h*(1-hi)/2);ctx.lineTo(x,h*(1-lo)/2)});ctx.stroke();$("selected").textContent=name+" · "+data.seconds.toFixed(2)+"s";
+}catch(e){msg(e.message)}}
+async function action(button,fn){button.disabled=true;msg("");try{await fn()}catch(e){msg(e.message)}finally{button.disabled=false}}
+$("record").onclick=()=>action($("record"),async()=>{await post("record");msg("Capture requested. Watch the sample library.");await refresh()});
+$("demo").onclick=()=>action($("demo"),async()=>{const r=await post("demo");await refresh();await choose(r.name)});
+$("import").onclick=()=>$("file").click();$("file").onchange=()=>action($("import"),async()=>{const f=$("file").files[0];if(!f)return;const r=await post("import",f,true);await refresh();await choose(r.name);$("file").value=""});
+$("preview").onclick=()=>action($("preview"),async()=>{await post("play",{name:chosen});msg("Sent preview to device.")});
+$("effect").onchange=()=>$("description").textContent=descriptions[$("effect").value];
+$("random").onclick=()=>$("seed").value=Math.floor(Math.random()*4294967296);
+$("mutate").onclick=()=>action($("mutate"),async()=>{const r=await post("mutate",{name:chosen,effect:$("effect").value,seed:Number($("seed").value)});await refresh();await choose(r.name);msg("Saved a new sample. Original untouched.")});
+refresh();setInterval(refresh,1500);
+</script></body></html>
